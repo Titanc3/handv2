@@ -18,7 +18,7 @@ joystickSw = Pin(6, Pin.IN, Pin.PULL_UP)
 Switch = Pin(7, Pin.IN, Pin.PULL_UP)
 
 gyroEnH = Pin(21, Pin.OUT)# high/low only no input
-gyroEnH.value(1) # can be disabled, would only recommend under high power-saving
+gyroEnH.value(1)
 
 a = ADC(0) # pinky finger                     joystick x
 b = ADC(1) # ring finger                      joystick y
@@ -36,8 +36,8 @@ sta.active(True)
 sta.disconnect()     
 espn = espnow.ESPNow()
 espn.active(True)
-pList = [b'0v\xf5\xa6Mh'] ####################################add peers here, MAC address of peers' wifi interface [0-16 peers])#########################################################
-pNames = ["led array"] #######################################add peer names here########################################################################################################
+pList = [b'0v\xf5\xa6Mh', b'D\xb1v\x171|'] ####################################add peers here, MAC address of peers' wifi interface [0-16 peers])#########################################################
+pNames = ["led array", "r-display"] #######################################add peer names here########################################################################################################
 for _ in range (0, 16):
     pList.append(b'00\x00\x0000') #ensure list is filled to prevent out-of-index err
     pNames.append("N/A")
@@ -115,7 +115,7 @@ handAdj = [3500, 3500, 3500, 3500] #############################################
 def clamp(n, minn, maxn): # generic func
     return max(min(maxn, n), minn)
 
-def batteryCorrection(v): # guesstimate the battery percent based on voltage
+def batteryCorrection(v):
     e = 2.71828
     if v <= 3:
         return 0
@@ -156,7 +156,10 @@ def poll(): # polls hand then joystick/battery
         C2 = joystickSw.value() # ADC pin c not utilized, C2 represents a button
         D2 = batteryCorrection((d.read_uv()/500_000)) # battery voltage -> bat percent
         battery = D2
-        adcData = f"{A1}:{B1}:{C1}:{D1}:{A2}:{B2}"
+        A2 *= -1
+        if A2 > 0:
+            A2 = clamp(A2*2, -1, 1)
+        adcData = f"{A1}:{B1}:{C1}:{D1}:{A2}:{B2}:{C2}"
         
         configRead("finger", 0)# save power
         configRead("joystick", 0)
@@ -193,16 +196,31 @@ def send(): # sends data to espnow
     if state == 2:
         espn.send(pL[pI], f"{a}:{b}:{c}:{d}")
 
-
+def menuMvmnt(data):
+    global devNum
+    if abs(data[0]) > .5:
+        if data[0] > 0 and devNum%4 != 3: # I prefer not to let the 'cursor' travel across screen
+            devNum += 1
+        elif data[0] < 0 and devNum%4 != 0:
+            devNum -= 1
+    if abs(data[1]) > .5:
+        if data[1] > 0 and devNum>3: # I prefer not to let the 'cursor' travel across screen
+            devNum -= 4
+        elif data[1] < 0 and devNum<12 != 1:
+            devNum += 4
+        
+    
 
 #ax, ay, az, gx, gy, gz = sensor.get_readings()
 #print("Accelerometer\nX:{}, Y:{}, Z:{}\nGyro\nX:{}, Y:{}, Z{}\n\n ".format(ax, ay, az, gx, gy, gz))
-newVars = poll()
-print(newVars)
-if newVars[1][2] == 1:
+
+if poll()[1][2] == 1:
     splashScreen()
 for _ in range (0, 100):
-    poll()
+
+    menuMvmnt(poll()[1])
+    print(devNum)
+    print(poll())
     draw()
     utime.sleep(.25)
 
